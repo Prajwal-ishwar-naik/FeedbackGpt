@@ -52,6 +52,17 @@ def inject_styles():
             background: #f8fafc;
             border-right: 1px solid #e5e7eb;
         }
+        section[data-testid="stSidebar"] h1 {
+            font-size: 1.55rem;
+            margin-bottom: 0;
+        }
+        div[data-testid="stButton"] > button {
+            border-radius: 8px;
+            font-weight: 700;
+        }
+        div[data-testid="stTextInput"] input {
+            border-radius: 8px;
+        }
         .fg-page-kicker {
             color: #64748b;
             font-size: 0.86rem;
@@ -92,6 +103,53 @@ def inject_styles():
         .fg-card-note {
             color: #475569;
             font-size: 0.9rem;
+        }
+        .fg-shell-note {
+            color: #64748b;
+            font-size: 0.9rem;
+            line-height: 1.35;
+        }
+        .fg-sidebar-panel {
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 0.85rem;
+            background: #ffffff;
+            margin: 0.75rem 0;
+        }
+        .fg-sidebar-label {
+            color: #64748b;
+            font-size: 0.72rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            margin-bottom: 0.2rem;
+        }
+        .fg-sidebar-title {
+            color: #0f172a;
+            font-size: 0.95rem;
+            font-weight: 750;
+            line-height: 1.25;
+        }
+        .fg-sidebar-meta {
+            color: #64748b;
+            font-size: 0.82rem;
+            margin-top: 0.35rem;
+        }
+        .fg-empty-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 1rem;
+            margin-top: 1.25rem;
+        }
+        .fg-empty-card {
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 1rem;
+            background: #fff;
+        }
+        .fg-empty-card strong {
+            display: block;
+            margin-bottom: 0.35rem;
         }
         .fg-priority-high {
             border-left: 4px solid #dc2626;
@@ -147,9 +205,30 @@ def priority_class(priority):
 
 
 def render_empty_state():
-    st.title("FeedbackGPT")
-    st.caption("Audience intelligence for creators.")
-    st.info("Paste a YouTube video URL in the sidebar and start analysis.")
+    render_page_header(
+        "FeedbackGPT",
+        "AI Decision Assistant For Creators",
+        "Paste a YouTube URL in the sidebar to analyze comments, audience demand, transcripts, and creator strategy.",
+    )
+    st.markdown(
+        """
+        <div class="fg-empty-grid">
+            <div class="fg-empty-card">
+                <strong>Audience Intelligence</strong>
+                <span class="fg-shell-note">Positive, negative, and neutral comments with language and issue filters.</span>
+            </div>
+            <div class="fg-empty-card">
+                <strong>Decision Center</strong>
+                <span class="fg-shell-note">Scale, fix, or hold recommendations based on engagement and feedback quality.</span>
+            </div>
+            <div class="fg-empty-card">
+                <strong>Creator Planning</strong>
+                <span class="fg-shell-note">Next upload ideas, title angles, reply templates, and strategy reports.</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def render_video_summary(video):
@@ -466,27 +545,21 @@ def render_comments(data):
     render_page_header(
         "Comment Intelligence",
         "Filtered Comment Inbox",
-        "Slice comments by sentiment, language, issue, or keyword.",
+        "Review all comments categorized by positive, negative, and neutral sentiment.",
     )
 
-    f1, f2, f3 = st.columns(3)
-    sentiment = f1.selectbox(
-        "Sentiment",
-        ["All"] + sorted(analyzed_df["sentiment"].dropna().unique().tolist()),
-    )
-    language = f2.selectbox(
+    f1, f2 = st.columns(2)
+    language = f1.selectbox(
         "Language",
         ["All"] + sorted(analyzed_df["language"].dropna().unique().tolist()),
     )
-    issue = f3.selectbox(
+    issue = f2.selectbox(
         "Issue",
         ["All"] + sorted(analyzed_df["issue"].dropna().unique().tolist()),
     )
     search = st.text_input("Search comments", placeholder="audio, examples, part 2...")
 
     filtered = analyzed_df.copy()
-    if sentiment != "All":
-        filtered = filtered[filtered["sentiment"] == sentiment]
     if language != "All":
         filtered = filtered[filtered["language"] == language]
     if issue != "All":
@@ -494,18 +567,28 @@ def render_comments(data):
     if search:
         filtered = filtered[filtered["text"].str.contains(search, case=False, na=False)]
 
-    st.caption(f"Showing {len(filtered)} of {len(analyzed_df)} sentiment-analyzed comments.")
     columns = ["text", "language", "sentiment", "issue", "comment_type", "like_count", "author"]
-    positive, negative, neutral, all_comments = st.tabs(["Positive", "Negative", "Neutral", "All"])
 
-    with positive:
-        render_comment_table(filtered[filtered["sentiment"] == "Positive"], columns)
-    with negative:
-        render_comment_table(filtered[filtered["sentiment"] == "Negative"], columns)
-    with neutral:
-        render_comment_table(filtered[filtered["sentiment"] == "Neutral"], columns)
-    with all_comments:
-        render_comment_table(filtered, columns)
+    positive_df = filtered[filtered["sentiment"] == "Positive"]
+    negative_df = filtered[filtered["sentiment"] == "Negative"]
+    neutral_df = filtered[filtered["sentiment"] == "Neutral"]
+
+    st.caption(f"Showing {len(filtered)} of {len(analyzed_df)} sentiment-analyzed comments.")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Negative", len(negative_df))
+    c2.metric("Neutral", len(neutral_df))
+    c3.metric("Positive", len(positive_df))
+    c4.metric("All", len(filtered))
+
+    render_sentiment_group("Negative Comments", negative_df, columns, expanded=True)
+    render_sentiment_group("Neutral Comments", neutral_df, columns, expanded=True)
+    render_sentiment_group("Positive Comments", positive_df, columns, expanded=True)
+    render_sentiment_group("All Filtered Comments", filtered, columns, expanded=False)
+
+
+def render_sentiment_group(title, df, columns, expanded):
+    with st.expander(f"{title} ({len(df)})", expanded=expanded):
+        render_comment_table(df, columns)
 
 
 def render_comment_table(df, columns):
@@ -663,34 +746,61 @@ def render_dashboard(data, section):
     pages[section](data)
 
 
+def render_sidebar_analysis_summary(data):
+    video = data["video"]
+    readiness = data["readiness"]
+    st.markdown(
+        f"""
+        <div class="fg-sidebar-panel">
+            <div class="fg-sidebar-label">Active Analysis</div>
+            <div class="fg-sidebar-title">{video["title"]}</div>
+            <div class="fg-sidebar-meta">{data["category_info"]["category"]} · {readiness["score"]}/100 readiness</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def main():
     inject_styles()
     missing = validate_settings()
+    sections = [
+        "Executive Overview",
+        "Decision Center",
+        "Audience Demand",
+        "Suggestions",
+        "Audience Segments",
+        "Content Planner",
+        "Reply Templates",
+        "Comments",
+        "Visualizations",
+        "Transcript Explorer",
+        "AI Assistant",
+        "Strategy Report",
+        "Export",
+    ]
 
     with st.sidebar:
         st.title("FeedbackGPT")
-        url = st.text_input("YouTube URL", placeholder="Paste video link")
+        st.markdown(
+            '<div class="fg-shell-note">AI decision workspace for influencer feedback.</div>',
+            unsafe_allow_html=True,
+        )
+        url = st.text_input(
+            "YouTube URL",
+            value=st.session_state.get("last_url", ""),
+            placeholder="Paste video link",
+        )
         analyze = st.button("Analyze", type="primary", use_container_width=True, disabled=not url)
 
         if "analysis" in st.session_state:
             st.divider()
-            section = st.radio(
-                "Dashboard",
-                [
-                    "Executive Overview",
-                    "Decision Center",
-                    "Audience Demand",
-                    "Suggestions",
-                    "Audience Segments",
-                    "Content Planner",
-                    "Reply Templates",
-                    "Comments",
-                    "Visualizations",
-                    "Transcript Explorer",
-                    "AI Assistant",
-                    "Strategy Report",
-                    "Export",
-                ],
+            render_sidebar_analysis_summary(st.session_state["analysis"])
+            section = st.selectbox(
+                "Workspace",
+                sections,
+                index=sections.index(st.session_state.get("section", "Executive Overview")),
+                key="section",
             )
         else:
             section = "Executive Overview"
@@ -703,6 +813,11 @@ def main():
         result = analyze_video(url)
         if result:
             st.session_state["analysis"] = result
+            st.session_state["last_url"] = url
+            st.session_state["section"] = "Executive Overview"
+            st.session_state.pop("ai_brief", None)
+            st.session_state.pop("ai_messages", None)
+            st.rerun()
 
     if "analysis" not in st.session_state:
         render_empty_state()
